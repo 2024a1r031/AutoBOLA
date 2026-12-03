@@ -78,6 +78,11 @@
   .b-skip { background: rgba(100,116,139,.2); color: #cbd5e1; border: 1px solid rgba(100,116,139,.5); }
   .b-fp { background: rgba(245,158,11,.15); color: #fcd34d; border: 1px solid rgba(245,158,11,.5); }
   .table-wrap { overflow-x: auto; }
+  button.dl {
+    width: auto; margin: 0 8px 0 0; padding: 10px 16px; font-size: 14px; font-weight: 700;
+    background: transparent; color: var(--cyan); border: 1px solid var(--cyan); border-radius: 10px; cursor: pointer;
+  }
+  button.dl:hover { background: rgba(34,211,238,.1); }
   .empty { text-align: center; padding: 40px 10px; color: var(--muted); font-size: 18px; }
   footer { text-align: center; color: var(--muted); font-size: 14px; margin-top: 30px; }
   @media (max-width: 600px) { header { padding: 16px; } main { padding: 18px 12px 40px; } }
@@ -106,6 +111,10 @@
       <button id="scanButton" onclick="runScan()">Run Scan</button>
       <span class="spinner" id="spinner"></span>
       <span class="status" id="status">Ready. Click Run Scan to start.</span>
+      <span id="downloads" hidden>
+        <button class="dl" onclick="downloadJSON()">Download JSON</button>
+        <button class="dl" onclick="downloadCSV()">Download CSV</button>
+      </span>
     </div>
   </section>
 
@@ -172,6 +181,32 @@
     return items.map(([k, v]) => `<div class="kv"><span class="muted">${k}</span><b>${esc(v)}</b></div>`).join("");
   }
 
+  let lastReport = null;
+
+  function saveFile(name, mime, text) {
+    const url = URL.createObjectURL(new Blob([text], { type: mime }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click();
+    a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function stamp() { return new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19); }
+
+  function downloadJSON() {
+    if (!lastReport) return;
+    saveFile(`autobola-report-${stamp()}.json`, "application/json", JSON.stringify(lastReport, null, 2));
+  }
+
+  function downloadCSV() {
+    if (!lastReport) return;
+    const cols = ["endpoint", "verdict", "naive", "truth", "skipped", "status", "evidence"];
+    const cell = v => {
+      const t = v === null || v === undefined ? "" : String(v);
+      return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+    };
+    const lines = [cols.join(",")].concat((lastReport.rows || []).map(r => cols.map(c => cell(r[c])).join(",")));
+    saveFile(`autobola-results-${stamp()}.csv`, "text/csv", lines.join("\n"));
+  }
+
   async function runScan() {
     const btn = document.getElementById("scanButton");
     const status = document.getElementById("status");
@@ -210,6 +245,8 @@
           <td class="evidence">${esc(r.evidence)}</td>
         </tr>`).join("");
 
+      lastReport = report;
+      document.getElementById("downloads").hidden = false;
       document.getElementById("summary").hidden = false;
       document.getElementById("emptyState").hidden = true;
       status.className = "status ok";
