@@ -239,7 +239,10 @@
     document.getElementById("downloads").hidden = false;
   }
 
-  function stopScan() { if (controller) controller.abort(); }
+  function stopScan() {
+  fetch("/scan/stop", { method: "POST" }).catch(() => {});
+  if (controller) controller.abort();
+}
 
   async function runScan() {
     const btn = document.getElementById("scanButton");

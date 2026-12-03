@@ -36,7 +36,9 @@ SCAN_TIMEOUT = 120
 
 app = FastAPI(title="AutoBOLA")
 SCAN_LOCK = threading.Lock()
+ACTIVE_PROC = None  # currently running scan.py subprocess
 _hits = defaultdict(deque)
+
 _hits_lock = threading.Lock()
 
 
@@ -102,6 +104,7 @@ def scan_stream(request: Request, target: str = "own-api"):
         raise HTTPException(409, "Another scan is running. Wait for it to finish and try again.")
 
     def events():
+        global ACTIVE_PROC
         config, labels = ALLOWED_TARGET_CONFIGS[target]
         out = Path(tempfile.mkdtemp()) / "scan.json"
         err = tempfile.TemporaryFile(mode="w+")
@@ -110,6 +113,7 @@ def scan_stream(request: Request, target: str = "own-api"):
             cmd = [sys.executable, str(PROJECT_DIR / "scan.py"), "--config", str(PROJECT_DIR / config),
                    "--base-url", TARGET_URL, "--labels", labels, "--out", str(out), "--stream"]
             proc = subprocess.Popen(cmd, cwd=str(PROJECT_DIR), stdout=subprocess.PIPE, stderr=err, text=True)
+            ACTIVE_PROC = proc
             started = time.time()
             for line in proc.stdout:
                 if time.time() - started > SCAN_TIMEOUT:
@@ -125,7 +129,22 @@ def scan_stream(request: Request, target: str = "own-api"):
         finally:
             if proc is not None and proc.poll() is None:
                 proc.kill()
+            ACTIVE_PROC = None
             err.close()
             SCAN_LOCK.release()
 
     return StreamingResponse(events(), media_type="application/x-ndjson")
+
+
+@app.post("/scan/stop")
+def scan_stop():
+    proc = ACTIVE_PROC
+    if proc is None or proc.poll() is not None:
+        return {"stopping": False, "message": "No scan running"}
+    proc.kill()
+    # Lock release hone ka wait (max 5 second)
+    for _ in range(50):
+        if not SCAN_LOCK.locked():
+            break
+        time.sleep(0.1)
+    return {"stopping": True}
