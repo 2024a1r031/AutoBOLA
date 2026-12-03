@@ -1,133 +1,224 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AutoBOLA Dashboard</title>
-
-  <style>
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      padding: 35px 18px;
-      background: #0b1428;
-      color: #f5f8ff;
-      font-family: Arial, sans-serif;
-    }
-
-    main {
-      max-width: 850px;
-      margin: auto;
-    }
-
-    .panel {
-      background: #14213c;
-      border: 1px solid #2c3d5d;
-      border-radius: 14px;
-      padding: 24px;
-      margin-bottom: 18px;
-    }
-
-    h1 { color: #42d6df; margin-bottom: 6px; }
-    .muted { color: #afc1df; }
-
-    input {
-      width: 100%;
-      padding: 12px;
-      margin-top: 8px;
-      background: #0b1428;
-      color: white;
-      border: 1px solid #415474;
-      border-radius: 7px;
-    }
-
-    button {
-      width: 100%;
-      padding: 14px;
-      background: #2479e8;
-      color: white;
-      border: 0;
-      border-radius: 8px;
-      font-size: 16px;
-      font-weight: bold;
-      cursor: pointer;
-      margin-top: 18px;
-    }
-
-    button:disabled { opacity: 0.6; cursor: wait; }
-
-    pre {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      color: #c8f6e6;
-      line-height: 1.6;
-    }
-
-    .status { font-weight: bold; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoBOLA | BOLA/IDOR Scanner</title>
+<style>
+  :root {
+    --bg: #070d1a; --panel: #0e1a2e; --panel2: #13233d; --line: #22365a;
+    --text: #e8f0ff; --muted: #8fa3c7; --cyan: #22d3ee; --blue: #3b82f6;
+    --red: #f43f5e; --green: #10b981; --amber: #f59e0b; --gray: #64748b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    font-family: "Segoe UI", Roboto, Arial, sans-serif; font-size: 17px;
+    background:
+      radial-gradient(1200px 600px at 10% -10%, rgba(34,211,238,.12), transparent 60%),
+      radial-gradient(900px 500px at 110% 10%, rgba(59,130,246,.14), transparent 60%),
+      var(--bg);
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    padding: 22px 32px; border-bottom: 1px solid var(--line); background: rgba(7,13,26,.8);
+    position: sticky; top: 0; backdrop-filter: blur(8px); z-index: 2;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--cyan), var(--blue)); color: #04101f; font-weight: 800; font-size: 20px;
+  }
+  .brand h1 { margin: 0; font-size: 24px; letter-spacing: .3px; }
+  .brand p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .pill { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 60px; }
+  .panel {
+    background: linear-gradient(180deg, var(--panel2), var(--panel)); border: 1px solid var(--line);
+    border-radius: 16px; padding: 24px; margin-bottom: 22px;
+  }
+  .panel h2 { margin: 0 0 6px; font-size: 20px; }
+  .muted { color: var(--muted); }
+  .row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-top: 16px; }
+  button#scanButton {
+    background: linear-gradient(135deg, var(--cyan), var(--blue)); color: #04101f; border: 0;
+    border-radius: 12px; padding: 16px 30px; font-size: 18px; font-weight: 800; cursor: pointer;
+    box-shadow: 0 8px 24px rgba(34,211,238,.25);
+  }
+  button#scanButton:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .55; cursor: wait; }
+  .status { font-size: 16px; color: var(--muted); }
+  .status.ok { color: var(--green); } .status.err { color: var(--red); }
+  .spinner {
+    width: 18px; height: 18px; border: 3px solid var(--line); border-top-color: var(--cyan);
+    border-radius: 50%; display: none; animation: spin .8s linear infinite;
+  }
+  .spinner.on { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card .label { color: var(--muted); font-size: 14px; text-transform: uppercase; letter-spacing: .8px; }
+  .card .value { font-size: 40px; font-weight: 800; margin-top: 6px; }
+  .card .sub { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  .card.hero { border-color: var(--cyan); box-shadow: 0 0 0 1px rgba(34,211,238,.25) inset; }
+  .compare { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; margin-top: 16px; }
+  @media (max-width: 760px) { .compare { grid-template-columns: 1fr; } }
+  .detector h3 { margin: 0 0 12px; font-size: 18px; }
+  .kv { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 16px; }
+  .kv:last-child { border-bottom: 0; }
+  .kv b { font-size: 18px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 16px; }
+  th, td { text-align: left; padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .8px; font-weight: 600; }
+  td.endpoint { font-family: Consolas, monospace; font-size: 15px; white-space: nowrap; }
+  td.evidence { color: var(--muted); font-size: 14px; line-height: 1.5; min-width: 260px; }
+  .badge { display: inline-block; padding: 5px 11px; border-radius: 8px; font-size: 13px; font-weight: 800; letter-spacing: .5px; }
+  .b-vuln { background: rgba(244,63,94,.15); color: #ff8fa3; border: 1px solid rgba(244,63,94,.5); }
+  .b-safe { background: rgba(16,185,129,.15); color: #6ee7b7; border: 1px solid rgba(16,185,129,.5); }
+  .b-skip { background: rgba(100,116,139,.2); color: #cbd5e1; border: 1px solid rgba(100,116,139,.5); }
+  .b-fp { background: rgba(245,158,11,.15); color: #fcd34d; border: 1px solid rgba(245,158,11,.5); }
+  .table-wrap { overflow-x: auto; }
+  .empty { text-align: center; padding: 40px 10px; color: var(--muted); font-size: 18px; }
+  footer { text-align: center; color: var(--muted); font-size: 14px; margin-top: 30px; }
+  @media (max-width: 600px) { header { padding: 16px; } main { padding: 18px 12px 40px; } }
+</style>
 </head>
-
 <body>
+<header>
+  <div class="brand">
+    <div class="logo">A</div>
+    <div>
+      <h1>AutoBOLA</h1>
+      <p>Automated BOLA / IDOR scanner for REST APIs</p>
+    </div>
+  </div>
+  <span class="pill">Evidence-based detection</span>
+</header>
+
 <main>
   <section class="panel">
-    <h1>🛡 AutoBOLA</h1>
+    <h2>Run a scan</h2>
     <p class="muted">
-      Automated BOLA/IDOR Scanner for REST APIs
+      Starts a real scan against the built-in demo API. Each test creates fresh users and checks the
+      actual resource state, not just the HTTP status code.
     </p>
-    <p>This dashboard connects the frontend to the FastAPI backend.</p>
+    <div class="row">
+      <button id="scanButton" onclick="runScan()">Run Scan</button>
+      <span class="spinner" id="spinner"></span>
+      <span class="status" id="status">Ready. Click Run Scan to start.</span>
+    </div>
   </section>
 
-  <section class="panel">
-    <h2>Scan Configuration</h2>
+  <section id="summary" hidden>
+    <div class="grid">
+      <div class="card hero"><div class="label">Endpoints tested</div><div class="value" id="kTested">0</div><div class="sub">object-level operations</div></div>
+      <div class="card"><div class="label">Confirmed vulnerable</div><div class="value" id="kVuln">0</div><div class="sub" id="kVulnSub"></div></div>
+      <div class="card"><div class="label">Secure</div><div class="value" id="kSafe">0</div><div class="sub">no unauthorized access</div></div>
+      <div class="card"><div class="label">Naive false positives</div><div class="value" id="kFp">0</div><div class="sub">status-code scanner errors avoided</div></div>
+    </div>
 
-    <label for="target">Target API</label>
-    <input id="target" value="http://127.0.0.1:8000" readonly>
+    <section class="panel" style="margin-top:22px">
+      <h2>Detector comparison</h2>
+      <p class="muted">Ground truth comes from labels written before the scan. Metrics are computed from those labels.</p>
+      <div class="compare">
+        <div class="card detector" id="ours"></div>
+        <div class="card detector" id="naive"></div>
+      </div>
+    </section>
 
-    <p class="muted">
-      The scanner will test its configured vulnerable and secure cases.
-    </p>
-
-    <button id="scanButton" onclick="runScan()">RUN SCAN</button>
-    <p id="status" class="status"></p>
+    <section class="panel">
+      <h2>Endpoint results</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Endpoint</th><th>AutoBOLA</th><th>Status-code only</th><th>Ground truth</th><th>Evidence</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
   </section>
 
-  <section class="panel">
-    <h2>Scan Results</h2>
-    <pre id="results">No scan has been run yet.</pre>
+  <section class="panel" id="emptyState">
+    <div class="empty">No results yet. Run a scan to see live findings here.</div>
   </section>
+
+  <footer>AutoBOLA prototype. Scans only the predefined demo target with synthetic data.</footer>
 </main>
 
 <script>
-  async function runScan() {
-    const button = document.getElementById("scanButton");
-    const status = document.getElementById("status");
-    const results = document.getElementById("results");
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const pct = x => (x === null || x === undefined) ? "n/a" : (x * 100).toFixed(1) + "%";
 
-    button.disabled = true;
-    status.textContent = "Scan running...";
-    results.textContent = "Waiting for backend response...";
+  function verdictBadge(v) {
+    if (v === null || v === undefined) return '<span class="badge b-skip">SKIPPED</span>';
+    return v ? '<span class="badge b-vuln">VULNERABLE</span>' : '<span class="badge b-safe">SECURE</span>';
+  }
+  function truthBadge(t) {
+    if (!t) return '<span class="badge b-skip">-</span>';
+    return t === "vulnerable" ? '<span class="badge b-vuln">VULNERABLE</span>' : '<span class="badge b-safe">SECURE</span>';
+  }
+  function naiveBadge(row) {
+    if (row.naive === null || row.naive === undefined) return '<span class="badge b-skip">SKIPPED</span>';
+    // Naive is wrong when it flags something the ground truth calls secure.
+    const wrong = row.naive && row.truth === "secure";
+    const cls = row.naive ? "b-vuln" : "b-safe";
+    return `<span class="badge ${cls}">${row.naive ? "VULNERABLE" : "SECURE"}</span>` +
+           (wrong ? ' <span class="badge b-fp">FALSE ALARM</span>' : "");
+  }
+
+  function metricBlock(m) {
+    const items = [["Precision", pct(m.precision)], ["Recall", pct(m.recall)], ["Accuracy", pct(m.accuracy)],
+                   ["False-positive rate", pct(m.false_positive_rate)],
+                   ["TP / FP / FN / TN", `${m.TP} / ${m.FP} / ${m.FN} / ${m.TN}`]];
+    return items.map(([k, v]) => `<div class="kv"><span class="muted">${k}</span><b>${esc(v)}</b></div>`).join("");
+  }
+
+  async function runScan() {
+    const btn = document.getElementById("scanButton");
+    const status = document.getElementById("status");
+    const spinner = document.getElementById("spinner");
+    btn.disabled = true; spinner.classList.add("on");
+    status.className = "status"; status.textContent = "Scanning the demo API. This takes a few seconds...";
 
     try {
-      const response = await fetch("/scan", {
-        method: "POST"
-      });
+      const res = await fetch("/scan", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || "Backend scan failed");
 
-      const data = await response.json();
+      const report = data.report, rows = report.rows || [], m = report.metrics;
+      const tested = rows.filter(r => !r.skipped).length;
+      const vulnFound = rows.filter(r => r.verdict === true).length;
+      const truthVuln = rows.filter(r => r.truth === "vulnerable").length;
+      const fpAvoided = rows.filter(r => r.naive === true && r.verdict === false).length;
 
-      if (!response.ok) {
-        throw new Error(data.detail || "Backend scan failed");
-      }
+      document.getElementById("kTested").textContent = tested;
+      document.getElementById("kVuln").textContent = vulnFound;
+      document.getElementById("kVulnSub").textContent = `of ${truthVuln} labelled vulnerable`;
+      document.getElementById("kSafe").textContent = rows.filter(r => r.verdict === false).length;
+      document.getElementById("kFp").textContent = fpAvoided;
 
-      results.textContent = JSON.stringify(data.report, null, 2);
-      status.textContent = "Scan completed. Review the results below.";
-    } catch (error) {
-      status.textContent = "Error: " + error.message;
-      results.textContent =
-        "Check that the FastAPI server is running and review its terminal.";
+      document.getElementById("ours").innerHTML =
+        `<h3>AutoBOLA (response + state checks)</h3>${metricBlock(m.verdict)}`;
+      document.getElementById("naive").innerHTML =
+        `<h3>Status-code only</h3>${metricBlock(m.naive)}`;
+
+      document.getElementById("rows").innerHTML = rows.map(r => `
+        <tr>
+          <td class="endpoint">${esc(r.endpoint)}</td>
+          <td>${verdictBadge(r.verdict)}</td>
+          <td>${naiveBadge(r)}</td>
+          <td>${truthBadge(r.truth)}</td>
+          <td class="evidence">${esc(r.evidence)}</td>
+        </tr>`).join("");
+
+      document.getElementById("summary").hidden = false;
+      document.getElementById("emptyState").hidden = true;
+      status.className = "status ok";
+      status.textContent = `Scan completed at ${new Date().toLocaleTimeString()}. ${rows.length} endpoints checked.`;
+    } catch (err) {
+      status.className = "status err";
+      status.textContent = "Error: " + err.message + ". Check that the target API is running.";
     } finally {
-      button.disabled = false;
+      btn.disabled = false; spinner.classList.remove("on");
     }
   }
 </script>
