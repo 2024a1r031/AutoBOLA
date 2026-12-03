@@ -245,12 +245,11 @@
 
   async function runScan() {
     const btn = document.getElementById("scanButton");
-    const stopBtn = document.getElementById("stopButton");
     const status = document.getElementById("status");
     const spinner = document.getElementById("spinner");
     const tbody = document.getElementById("rows");
 
-    btn.disabled = true; stopBtn.hidden = false; spinner.classList.add("on");
+    btn.disabled = true; spinner.classList.add("on");
     document.getElementById("downloads").hidden = true;
     document.getElementById("summary").hidden = false;
     document.getElementById("emptyState").hidden = true;
@@ -306,7 +305,7 @@
         status.textContent = "Error: " + err.message + ". Check that the target API is running.";
       }
     } finally {
-      btn.disabled = false; stopBtn.hidden = true; spinner.classList.remove("on");
+      btn.disabled = false; spinner.classList.remove("on");
       controller = null;
     }
   }
