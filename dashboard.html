@@ -109,6 +109,7 @@
     </p>
     <div class="row">
       <button id="scanButton" onclick="runScan()">Run Scan</button>
+      <button id="stopButton" class="dl" hidden onclick="stopScan()">Stop Scan</button>
       <span class="spinner" id="spinner"></span>
       <span class="status" id="status">Ready. Click Run Scan to start.</span>
       <span id="downloads" hidden>
@@ -207,55 +208,104 @@
     saveFile(`autobola-results-${stamp()}.csv`, "text/csv", lines.join("\n"));
   }
 
-  async function runScan() {
-    const btn = document.getElementById("scanButton");
-    const status = document.getElementById("status");
-    const spinner = document.getElementById("spinner");
-    btn.disabled = true; spinner.classList.add("on");
-    status.className = "status"; status.textContent = "Scanning the demo API. This takes a few seconds...";
+  let controller = null;
 
-    try {
-      const res = await fetch("/scan", { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || "Backend scan failed");
-
-      const report = data.report, rows = report.rows || [], m = report.metrics;
-      const tested = rows.filter(r => !r.skipped).length;
-      const vulnFound = rows.filter(r => r.verdict === true).length;
-      const truthVuln = rows.filter(r => r.truth === "vulnerable").length;
-      const fpAvoided = rows.filter(r => r.naive === true && r.verdict === false).length;
-
-      document.getElementById("kTested").textContent = tested;
-      document.getElementById("kVuln").textContent = vulnFound;
-      document.getElementById("kVulnSub").textContent = `of ${truthVuln} labelled vulnerable`;
-      document.getElementById("kSafe").textContent = rows.filter(r => r.verdict === false).length;
-      document.getElementById("kFp").textContent = fpAvoided;
-
-      document.getElementById("ours").innerHTML =
-        `<h3>AutoBOLA (response + state checks)</h3>${metricBlock(m.verdict)}`;
-      document.getElementById("naive").innerHTML =
-        `<h3>Status-code only</h3>${metricBlock(m.naive)}`;
-
-      document.getElementById("rows").innerHTML = rows.map(r => `
+  function rowHTML(r) {
+    return `
         <tr>
           <td class="endpoint">${esc(r.endpoint)}</td>
           <td>${verdictBadge(r.verdict)}</td>
           <td>${naiveBadge(r)}</td>
           <td>${truthBadge(r.truth)}</td>
           <td class="evidence">${esc(r.evidence)}</td>
-        </tr>`).join("");
+        </tr>`;
+  }
 
-      lastReport = report;
-      document.getElementById("downloads").hidden = false;
-      document.getElementById("summary").hidden = false;
-      document.getElementById("emptyState").hidden = true;
-      status.className = "status ok";
-      status.textContent = `Scan completed at ${new Date().toLocaleTimeString()}. ${rows.length} endpoints checked.`;
+  function renderFinal(report) {
+    const rows = report.rows || [], m = report.metrics;
+    const tested = rows.filter(r => !r.skipped).length;
+    const vulnFound = rows.filter(r => r.verdict === true).length;
+    const truthVuln = rows.filter(r => r.truth === "vulnerable").length;
+    const fpAvoided = rows.filter(r => r.naive === true && r.verdict === false).length;
+    document.getElementById("kTested").textContent = tested;
+    document.getElementById("kVuln").textContent = vulnFound;
+    document.getElementById("kVulnSub").textContent = `of ${truthVuln} labelled vulnerable`;
+    document.getElementById("kSafe").textContent = rows.filter(r => r.verdict === false).length;
+    document.getElementById("kFp").textContent = fpAvoided;
+    document.getElementById("ours").innerHTML = `<h3>AutoBOLA (response + state checks)</h3>${metricBlock(m.verdict)}`;
+    document.getElementById("naive").innerHTML = `<h3>Status-code only</h3>${metricBlock(m.naive)}`;
+    document.getElementById("rows").innerHTML = rows.map(rowHTML).join("");
+    lastReport = report;
+    document.getElementById("downloads").hidden = false;
+  }
+
+  function stopScan() { if (controller) controller.abort(); }
+
+  async function runScan() {
+    const btn = document.getElementById("scanButton");
+    const stopBtn = document.getElementById("stopButton");
+    const status = document.getElementById("status");
+    const spinner = document.getElementById("spinner");
+    const tbody = document.getElementById("rows");
+
+    btn.disabled = true; stopBtn.hidden = false; spinner.classList.add("on");
+    document.getElementById("downloads").hidden = true;
+    document.getElementById("summary").hidden = false;
+    document.getElementById("emptyState").hidden = true;
+    tbody.innerHTML = "";
+    status.className = "status"; status.textContent = "Starting scan...";
+    controller = new AbortController();
+    let count = 0, finished = false;
+
+    try {
+      const res = await fetch("/scan/stream", { method: "POST", signal: controller.signal });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || "Backend scan failed");
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nl;
+        while ((nl = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line) continue;
+          const ev = JSON.parse(line);
+          if (ev.type === "result") {
+            count++;
+            tbody.insertAdjacentHTML("beforeend", rowHTML(ev.row));
+            status.textContent = `Checked ${count} endpoints...`;
+          } else if (ev.type === "done") {
+            renderFinal(ev.report);
+            finished = true;
+          } else if (ev.type === "error") {
+            throw new Error(ev.message);
+          }
+        }
+      }
+      if (finished) {
+        status.className = "status ok";
+        status.textContent = `Scan completed at ${new Date().toLocaleTimeString()}. ${count} endpoints checked.`;
+      } else {
+        status.className = "status err";
+        status.textContent = "Scan ended before it finished. Partial results shown.";
+      }
     } catch (err) {
-      status.className = "status err";
-      status.textContent = "Error: " + err.message + ". Check that the target API is running.";
+      if (err.name === "AbortError") {
+        status.className = "status";
+        status.textContent = `Stopped by user after ${count} endpoints. Partial results shown.`;
+      } else {
+        status.className = "status err";
+        status.textContent = "Error: " + err.message + ". Check that the target API is running.";
+      }
     } finally {
-      btn.disabled = false; spinner.classList.remove("on");
+      btn.disabled = false; stopBtn.hidden = true; spinner.classList.remove("on");
+      controller = null;
     }
   }
 </script>

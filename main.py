@@ -22,7 +22,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 
 PROJECT_DIR = Path(__file__).resolve().parent
 TARGET_URL = os.getenv("AUTOBOLA_TARGET_URL", "http://127.0.0.1:8000")
@@ -90,3 +90,42 @@ def run_scan(request: Request, target: str = "own-api"):
         return {"message": "Scan completed", "report": report, "terminal_output": proc.stdout[-4000:]}
     finally:
         SCAN_LOCK.release()
+
+
+@app.post("/scan/stream")
+def scan_stream(request: Request, target: str = "own-api"):
+    if over_rate_limit(client_ip(request)):
+        raise HTTPException(429, f"Too many scans. Limit is {RATE_LIMIT} per {RATE_WINDOW // 60} minutes. Try later.")
+    if target not in ALLOWED_TARGET_CONFIGS:
+        raise HTTPException(400, f"Unknown target. Allowed: {sorted(ALLOWED_TARGET_CONFIGS)}")
+    if not SCAN_LOCK.acquire(blocking=False):
+        raise HTTPException(409, "Another scan is running. Wait for it to finish and try again.")
+
+    def events():
+        config, labels = ALLOWED_TARGET_CONFIGS[target]
+        out = Path(tempfile.mkdtemp()) / "scan.json"
+        err = tempfile.TemporaryFile(mode="w+")
+        proc = None
+        try:
+            cmd = [sys.executable, str(PROJECT_DIR / "scan.py"), "--config", str(PROJECT_DIR / config),
+                   "--base-url", TARGET_URL, "--labels", labels, "--out", str(out), "--stream"]
+            proc = subprocess.Popen(cmd, cwd=str(PROJECT_DIR), stdout=subprocess.PIPE, stderr=err, text=True)
+            started = time.time()
+            for line in proc.stdout:
+                if time.time() - started > SCAN_TIMEOUT:
+                    proc.kill()
+                    yield json.dumps({"type": "error", "message": "Scan timed out"}) + "\n"
+                    return
+                yield line if line.endswith("\n") else line + "\n"
+            rc = proc.wait()
+            if rc != 0 or not out.exists():
+                err.seek(0)
+                yield json.dumps({"type": "error", "message": "Scan failed. Is the target API running at "
+                                  + TARGET_URL + "? " + err.read()[-500:]}) + "\n"
+        finally:
+            if proc is not None and proc.poll() is None:
+                proc.kill()
+            err.close()
+            SCAN_LOCK.release()
+
+    return StreamingResponse(events(), media_type="application/x-ndjson")

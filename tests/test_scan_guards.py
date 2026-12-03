@@ -43,3 +43,8 @@ def test_forwarded_ip_used_for_limit():
     assert r.status_code == 429
     r2 = client.post("/scan?target=bogus", headers={"x-forwarded-for": "2.2.2.2"})
     assert r2.status_code == 400
+
+
+def test_stream_endpoint_guards():
+    codes = [client.post("/scan/stream?target=bogus").status_code for _ in range(4)]
+    assert codes == [400, 400, 400, 429]
