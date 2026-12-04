@@ -71,7 +71,7 @@ python -m pytest -q
 
 ## Results
 
-Own API (14 endpoint checks, compared against `labels.yaml`):
+Own API (7 object-level operations, compared against `labels.yaml`):
 
 | Detector | TP | FP | FN | TN | FP rate |
 |---|---|---|---|---|---|
@@ -82,7 +82,7 @@ Both naive false positives come from the `/notes` decoy endpoints (PUT and DELET
 
 ## Limitations
 
-- The dataset is small: 14 endpoint checks, and the endpoints were designed by the team. This is not an independent benchmark.
+- The dataset is small: 7 object-level operations, and the endpoints were designed by the team. This is not an independent benchmark.
 - VAmPI (an independent benchmark) has not been run yet, because it requires Docker.
 - AI remediation is not built yet (requires an LLM API key).
 - Docker-based fix verification is not built yet.
