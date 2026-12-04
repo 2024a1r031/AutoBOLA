@@ -180,9 +180,7 @@ button:disabled { opacity: 0.5; }
       <span class="spinner" id="spinner"></span>
       <span class="status" id="status">Ready. Click Run Scan to start.</span>
       <span id="downloads" hidden>
-        <button class="dl" onclick="downloadJSON()">Download JSON</button>
-        <button class="dl" onclick="downloadCSV()">Download CSV</button>
-      </span>
+      <button class="dl" onclick="downloadReport()">Download report (HTML)</button>      </span>
     </div>
   </section>
 
@@ -259,22 +257,69 @@ button:disabled { opacity: 0.5; }
   }
   function stamp() { return new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19); }
 
-  function downloadJSON() {
-    if (!lastReport) return;
-    saveFile(`autobola-report-${stamp()}.json`, "application/json", JSON.stringify(lastReport, null, 2));
+    function plainVerdict(r) {
+    if (r.skipped) return "Not tested";
+    return r.verdict
+      ? "Vulnerable: another user could access or change this object"
+      : "Secure: no unauthorized access was found";
   }
 
-  function downloadCSV() {
+  function downloadReport() {
     if (!lastReport) return;
-    const cols = ["endpoint", "verdict", "naive", "truth", "skipped", "status", "evidence"];
-    const cell = v => {
-      const t = v === null || v === undefined ? "" : String(v);
-      return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
-    };
-    const lines = [cols.join(",")].concat((lastReport.rows || []).map(r => cols.map(c => cell(r[c])).join(",")));
-    saveFile(`autobola-results-${stamp()}.csv`, "text/csv", lines.join("\n"));
-  }
+    const rows = lastReport.rows || [];
+    const m = lastReport.metrics || {};
+    const a = m.verdict || {}, n = m.naive || {};
+    const pct = v => (v === null || v === undefined) ? "n/a" : (v * 100).toFixed(1) + "%";
+    const vulnCount = rows.filter(r => !r.skipped && r.verdict).length;
+    const when = new Date().toLocaleString();
+    const body = rows.map(r => `
+      <tr>
+        <td><code>${esc(r.endpoint)}</code></td>
+        <td>${esc(plainVerdict(r))}</td>
+        <td>${r.naive ? (r.truth === "secure" ? "Vulnerable (false alarm)" : "Vulnerable") : "Secure"}</td>
+        <td>${esc(r.truth === "vulnerable" ? "Vulnerable" : "Secure")}</td>
+        <td>${esc(r.evidence)}</td>
+      </tr>`).join("");
 
+    const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>AutoBOLA scan report</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; color: #1f2937; max-width: 960px; margin: 40px auto; padding: 0 20px; line-height: 1.5; }
+  h1 { font-size: 24px; margin-bottom: 4px; }
+  h2 { font-size: 18px; margin-top: 32px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
+  .meta { color: #6b7280; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin-top: 10px; }
+  th, td { border: 1px solid #d1d5db; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f4f6; }
+  code { font-size: 13px; }
+  .note { font-size: 14px; color: #374151; }
+  @media print { body { margin: 0; } }
+</style></head>
+<body>
+  <h1>AutoBOLA scan report</h1>
+  <p class="meta">Target: ${esc(lastReport.target || "demo API")} &nbsp;|&nbsp; Generated: ${esc(when)}</p>
+
+  <h2>Summary</h2>
+  <p class="note">The scanner tested ${rows.length} object-level operations. It found ${vulnCount} that let one user access or change another user's data.</p>
+  <table>
+    <tr><th>Detector</th><th>True positives</th><th>False alarms</th><th>Missed</th><th>Correctly secure</th><th>False-alarm rate</th></tr>
+    <tr><td>AutoBOLA (checks the data)</td><td>${esc(a.TP)}</td><td>${esc(a.FP)}</td><td>${esc(a.FN)}</td><td>${esc(a.TN)}</td><td>${pct(a.false_positive_rate)}</td></tr>
+    <tr><td>Status-code only</td><td>${esc(n.TP)}</td><td>${esc(n.FP)}</td><td>${esc(n.FN)}</td><td>${esc(n.TN)}</td><td>${pct(n.false_positive_rate)}</td></tr>
+  </table>
+
+  <h2>Results by endpoint</h2>
+  <table>
+    <tr><th>Endpoint</th><th>AutoBOLA result</th><th>Status-code result</th><th>Expected (ground truth)</th><th>Evidence</th></tr>
+    ${body}
+  </table>
+
+  <h2>How to read this report</h2>
+  <p class="note">A result is "Vulnerable" only when the scanner saw real evidence in the data: the attacker received the victim's secret marker, the victim's object changed, or the victim's object was deleted. A status code alone is not treated as proof. The status-code column shows what a simple scanner would have reported, so false alarms are visible.</p>
+</body></html>`;
+
+    saveFile(`autobola-report-${stamp()}.html`, "text/html", html);
+  }
   let controller = null;
 
   function rowHTML(r) {
