@@ -30,7 +30,7 @@ For comparison, a **naive** detector is included. It flags any 2xx response as v
 - `labels.yaml`: ground truth. All metrics are calculated against it.
 - `target_api/app.py`: demo API. Run with `VULNERABLE=1` or `VULNERABLE=0`.
 - `main.py`: FastAPI backend (`/dashboard`, `/scan`, `/scan/stream`, `/scan/stop`).
-- `dashboard.html`: single-page UI with live progress, summary cards, detector comparison, results table, and JSON/CSV download.
+- `dashboard.html`: single-page UI with live progress, summary cards, detector comparison, results table, and a human-readable HTML report download.
 
 ## Setup
 
@@ -91,22 +91,9 @@ Both naive false positives come from the `/notes` decoy endpoints (PUT and DELET
 
 ## Limitations
 
-- The dataset is small: 7 object-level operations, and the endpoints were designed by the team. This is not an independent benchmark.
-- VAmPI was run on a subset of 4 endpoint checks (results in results/vampi_*.json). The full benchmark is still pending.- AI remediation is not built yet (requires an LLM API key).
-- Docker-based fix verification is not built yet.
-- The dashboard has no login. Only the demo target is allowed, but anyone who can reach the page can start a scan.
-- The rate limit (20 scans per 10 minutes) is per IP. Users on a shared network share one IP and one quota.
-- In-memory data resets when the server restarts.
-- Free Render does not run Docker.
-- No PDF report or scan history yet. JSON and CSV downloads are available.
-
-## Future Work
-
-- VAmPI benchmark (requires Docker)
-- AI-based remediation suggestions, clearly labelled as AI or rule-based fallback
-- Docker-based fix verification (re-prove the vulnerability after a patch)
-- Evaluation on a larger dataset
-
-## License
-
-TBD: add the license chosen by the team.
+- The own-API dataset is small (7 object-level operations), and its endpoints were designed by the team. It is not an independent benchmark.
+- The VAmPI results are a 4-check subset from an earlier run and have not been re-run on the current code.
+- The dashboard has no login. Only the demo targets are allowed.
+- The rate limit (20 scans per 10 minutes) is per IP. Users on a shared network share one quota.
+- Results are kept in memory and reset when the server restarts.
+- The free Render plan sleeps when idle, so the first load can take 30 to 60 seconds.
