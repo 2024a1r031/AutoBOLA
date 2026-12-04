@@ -78,13 +78,21 @@ Own API (7 object-level operations, compared against `labels.yaml`):
 | AutoBOLA (state-based) | 4 | 0 | 0 | 3 | 0.0 |
 | Naive (status-code only) | 4 | 2 | 0 | 1 | 0.667 |
 
+### VAmPI subset (4 endpoint checks)
+
+| Run | Detector | TP | FP | FN | TN |
+|---|---|---|---|---|---|
+| Vulnerable | AutoBOLA | 2 | 0 | 0 | 2 |
+| Vulnerable | Naive | 2 | 1 | 0 | 1 |
+| Secure | AutoBOLA | 0 | 0 | 0 | 4 |
+| Secure | Naive | 0 | 1 | 0 | 3 |
+
 Both naive false positives come from the `/notes` decoy endpoints (PUT and DELETE). They return 200 but do not change the data.
 
 ## Limitations
 
 - The dataset is small: 7 object-level operations, and the endpoints were designed by the team. This is not an independent benchmark.
-- VAmPI (an independent benchmark) has not been run yet, because it requires Docker.
-- AI remediation is not built yet (requires an LLM API key).
+- VAmPI was run on a subset of 4 endpoint checks (results in results/vampi_*.json). The full benchmark is still pending.- AI remediation is not built yet (requires an LLM API key).
 - Docker-based fix verification is not built yet.
 - The dashboard has no login. Only the demo target is allowed, but anyone who can reach the page can start a scan.
 - The rate limit (20 scans per 10 minutes) is per IP. Users on a shared network share one IP and one quota.
