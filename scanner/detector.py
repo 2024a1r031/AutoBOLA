@@ -51,14 +51,19 @@ class Detector:
         self.cfg = config
 
     # ------------------------------------------------------------------ main loop
-    def run(self):
+    def run(self, on_result=None):
         results, tested = [], set()
+
+        def add(r):
+            results.append(r)
+            if on_result:
+                on_result(r)
         for res in self.cfg["resources"]:
             allowed = [m.upper() for m in res.get("methods", [])]
             for endpoint in res["endpoints"]:
                 ops = [o for o in self.ops if o["path"] == endpoint]
                 if not ops:
-                    results.append(Result(res["name"], "-", endpoint, None, None, None,
+                    add(Result(res["name"], "-", endpoint, None, None, None,
                                           "endpoint not found in API spec", True))
                     continue
                 for op in ops:
@@ -66,9 +71,9 @@ class Detector:
                         continue
                     tested.add((op["method"], op["path"]))
                     try:
-                        results.append(self.test_operation(res, op))
+                        add(self.test_operation(res, op))
                     except httpx.HTTPError as e:
-                        results.append(Result(res["name"], op["method"], op["path"], None, None, None,
+                        add(Result(res["name"], op["method"], op["path"], None, None, None,
                                               f"network error: {e}", True))
         uncovered = [o for o in self.ops if (o["method"], o["path"]) not in tested]
         return results, uncovered

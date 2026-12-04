@@ -33,7 +33,12 @@ def main():
     ap.add_argument("--out", help="where to save JSON results (default: results/<labels>.json)")
     ap.add_argument("--i-have-permission", action="store_true",
                     help="required to scan anything that is not localhost")
+    ap.add_argument("--stream", action="store_true",
+                    help="print one JSON line per result (used by the dashboard)")
     args = ap.parse_args()
+    global console
+    if args.stream:
+        console = Console(stderr=True)   # keep stdout clean for JSON lines
 
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
@@ -56,12 +61,17 @@ def main():
     target = Target(cfg, base)
     target.run_setup()
     console.print("Step 2-3: creating victim/attacker users and running tests...\n")
-    results, uncovered = Detector(target, ops, cfg).run()
-
     truth = {}
     if args.labels:
         with open(args.labels_file) as f:
             truth = yaml.safe_load(f)[args.labels]
+
+    def emit(r):
+        row = {"endpoint": r.key, "verdict": r.vulnerable, "naive": r.naive, "truth": truth.get(r.key),
+               "status": r.status, "evidence": r.evidence, "skipped": r.skipped}
+        print(json.dumps({"type": "result", "row": row}), flush=True)
+
+    results, uncovered = Detector(target, ops, cfg).run(on_result=emit if args.stream else None)
 
     rows = []
     for r in results:
@@ -71,14 +81,15 @@ def main():
             "truth": truth.get(r.key), "evidence": r.evidence,
         })
 
-    show_findings(rows, bool(truth))
+    if not args.stream:
+        show_findings(rows, bool(truth))
     if uncovered:
         console.print("\n[dim]Spec operations not tested (no resource config or filtered out): " +
                       ", ".join(f"{o['method']} {o['path']}" for o in uncovered) + "[/dim]")
 
     summary = None
     if truth:
-        summary = show_metrics(rows)
+        summary = show_metrics(rows, quiet=args.stream)
 
     out = args.out or os.path.join("results", (args.labels or cfg["name"]).replace("/", "_") + ".json")
     os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -86,6 +97,9 @@ def main():
         json.dump({"target": cfg["name"], "base_url": base, "labels": args.labels,
                    "rows": rows, "metrics": summary}, f, indent=2)
     console.print(f"\nSaved: {out}")
+    if args.stream:
+        print(json.dumps({"type": "done", "report": {"target": cfg["name"], "base_url": base,
+                                                     "rows": rows, "metrics": summary}}), flush=True)
 
 
 def yes_no(v):
@@ -111,7 +125,7 @@ def show_findings(rows, has_truth):
     console.print(t)
 
 
-def show_metrics(rows):
+def show_metrics(rows, quiet=False):
     out = {}
     t = Table(title="Detection accuracy vs ground truth")
     for col in ["Detector", "TP", "FP", "FN", "TN", "Precision", "Recall", "Accuracy", "FP rate"]:
@@ -120,7 +134,8 @@ def show_metrics(rows):
         s = scores(*confusion(rows, key))
         out[key] = s
         t.add_row(label, *[str(s[k]) for k in ["TP", "FP", "FN", "TN", "precision", "recall", "accuracy", "false_positive_rate"]])
-    console.print(t)
+    if not quiet:
+        console.print(t)
     return out
 
 
